@@ -1,2 +1,12 @@
 {
+	"servers": {
+		"mssql-mcp": {
+			"type": "stdio",
+			"command": "python",
+			"args": [
+				"C:/Users/supak/Documents/ex_mcp/mssql-mcp/src/server.py"
+			]
+		}
+	},
+	"inputs": []
 }

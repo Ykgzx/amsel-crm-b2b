@@ -1,5 +1,3 @@
-// prisma/schema.prisma
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -9,104 +7,261 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-
-// -------------------------------------------------------------------------
-// USER MODEL
-// -------------------------------------------------------------------------
-model User {
-  id            Int           @id @default(autoincrement())
-  lineUserId    String        @unique
-  firstName     String
-  lastName      String
-  company       String?
-  phoneNumber   String        @unique
-  email         String        @unique
-  tier          String        @default("BRONZE")
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  registerCode  String
-
-  status        String        @default("PENDING")
-
+model EmCust {
+  // Primary Key
+  CustID           Int       @id @default(autoincrement())
+  
+  // Required Fields
+  CustCode         String    @db.VarChar(25)
+  ListType         String    @default("C") @db.Char(1)
+  Inactive         String    @default("A") @db.Char(1)
+  CustType         String    @default("1") @db.Char(1)
+  CreditState      String    @default("1") @db.Char(1)
+  
+  // Optional Integer Fields
+  AccID            Int?
+  CustGroupID      Int?
+  CurrID           Int?
+  ChannelID        Int?
+  TranspAreaID     Int?
+  BusiTypeID       Int?
+  BillEmp          Int?
+  PriorityID       Int?
+  CreditDays       Int?
+  CustTypeID       Int?
+  SaleAreaID       Int?
+  NoEmpoffice      Int?
+  NoEmpFac         Int?
+  BillGroupID      Int?
+  VATGroupID       Int?
+  BrchID           Int?
+  CustMediaID      Int?
+  ReplCustID       Int?
+  RouteID          Int?
+  
+  // Money Fields
+  CreditAmnt       Float?    @db.Money
+  Capital          Float?    @db.Money
+  TurnOver         Float?    @db.Money
+  
+  // String Fields
+  CustNameEng      String?   @db.VarChar(255)
+  CustTitle        String?   @db.VarChar(50)
+  CustName         String?   @db.VarChar(255)
+  ShortName        String?   @db.VarChar(50)
+  CreditType       String?   @db.Char(1)
+  GoodDisc         String?   @db.VarChar(100)
+  EditGoodDisc     String?   @default("N") @db.Char(1)
+  BillDisc         String?   @db.VarChar(100)
+  EditBillDisc     String?   @default("N") @db.Char(1)
+  BillState        String?   @db.Char(1)
+  BillDay          String?   @db.VarChar(50)
+  TaxId            String?   @db.VarChar(25)
+  BillDate         String?   @db.VarChar(100)
+  BillWeek         String?   @db.VarChar(25)
+  BillRemark       String?   @db.VarChar(255)
+  CollectState     String?   @db.Char(1)
+  CollectDay       String?   @db.VarChar(50)
+  CollectDate      String?   @db.VarChar(100)
+  CollectWeek      String?   @db.VarChar(25)
+  CollectRemark    String?   @db.VarChar(255)
+  
+  // Address Fields
+  CustAddr1        String?   @db.VarChar(255)
+  CustAddr2        String?   @db.VarChar(255)
+  District         String?   @db.VarChar(100)
+  Amphur           String?   @db.VarChar(100)
+  Province         String?   @db.VarChar(100)
+  PostCode         String?   @db.VarChar(25)
+  
+  // Contact Address Fields
+  ContAddr1        String?   @db.VarChar(255)
+  ContAddr2        String?   @db.VarChar(255)
+  ContDistrict     String?   @db.VarChar(100)
+  ContAmphur       String?   @db.VarChar(100)
+  ContProvince     String?   @db.VarChar(100)
+  ContPostCode     String?   @db.VarChar(25)
+  
+  // Contact Information
+  ContTel          String?   @db.VarChar(255)
+  ContTel1         String?   @db.VarChar(255)
+  ContTel2         String?   @db.VarChar(255)
+  ContTelExtend1   String?   @db.VarChar(255)
+  ContTelExtend2   String?   @db.VarChar(255)
+  ContFax          String?   @db.VarChar(255)
+  ContEMail        String?   @db.VarChar(255)
+  ContHomePage     String?   @db.VarChar(255)
+  
+  // Other Fields
+  Description      String?   @db.Text
+  CapitalNo        String?   @db.VarChar(25)
+  CardNo           String?   @db.VarChar(25)
+  ThaiOwner        String?   @default("N") @db.Char(1)
+  Decision         String?   @db.VarChar(100)
+  ManagStyl        String?   @db.VarChar(100)
+  VAttype          String?   @default("1") @db.Char(1)
+  saletype         String?   @default("1") @db.Char(1)
+  custmedia        String?   @db.VarChar(255)
+  Sex              String?   @db.Char(1)
+  CustbillName     String?   @db.VarChar(255)
+  
+  // Float Fields
+  ThaiPercent      Float?
+  FognPercent      Float?
+  
+  // SmallInt Fields
+  PriceLevel       Int?      @db.SmallInt
+  
+  // DateTime Fields
+  CustStartDate    DateTime? @db.DateTime
+  InactiveDate     DateTime? @db.DateTime
+  BirthDate        DateTime? @db.DateTime
+  
   // Relations
-  roles         UserRole[]
-  companies     UserCompany[]
+  contacts         EmCustContact[]
+  shiptos          EmShipto[]
+  remarks          EmCustRemark[]
+  branches         EmCustBrch[]
+  employees        EmCustMultiEmp[]
+  pictures         EmCustPic[]
+  custGroup        EmCustGroup?    @relation(fields: [CustGroupID], references: [CustGroupID])
+  custTypeRef      EmCustType?     @relation(fields: [CustTypeID], references: [CustTypeID])
+  
+  @@map("EmCust")
 }
 
-
-// -------------------------------------------------------------------------
-// ROLE MASTER
-// -------------------------------------------------------------------------
-model Role {
-  id    Int     @id @default(autoincrement())
-  name  String  @unique
-  userRoles UserRole[]
-  rbacs Rbac[]
-}
-
-// -------------------------------------------------------------------------
-// RBAC PERMISSION
-// -------------------------------------------------------------------------
-model Rbac {
-  id         Int     @id @default(autoincrement())
-  roleId     Int 
-  viewPo     Boolean @default(false) 
-  createPo   Boolean @default(false) 
-  approvePo  Boolean @default(false)
-  editPo     Boolean @default(false)
-
-  role       Role    @relation(fields: [roleId], references: [id])
-}
-
-// -------------------------------------------------------------------------
-// USER ↔ ROLE (Many-to-Many)
-// -------------------------------------------------------------------------
-model UserRole {
-  id      Int  @id @default(autoincrement())
-  userId  Int
-  roleId  Int
-  user    User @relation(fields: [userId], references: [id])
-  role    Role @relation(fields: [roleId], references: [id])
-}
-
-// -------------------------------------------------------------------------
-// COMPANY
-// -------------------------------------------------------------------------
-model Company {
-  id            Int      @id @default(autoincrement())
-  companyName   String
-  creditAmount  Decimal   @db.Decimal(10, 2)
+// ผู้ติดต่อลูกค้า
+model EmCustContact {
+  ContactID     Int      @id @default(autoincrement())
   CustID        Int
-  users         UserCompany[]
+  ListNo        Int      @db.SmallInt
+  ContactName   String?  @db.VarChar(255)
+  ContactPost   String?  @db.VarChar(100)
+  ContactDuty   String?  @db.VarChar(100)
+  ContactAddr1  String?  @db.VarChar(255)
+  ContactAddr2  String?  @db.VarChar(255)
+  Tel           String?  @db.VarChar(50)
+  ContactEmail  String?  @db.VarChar(255)
+  IsDefault     String?  @db.Char(1)
+  Remark        String?  @db.VarChar(255)
+  
+  // Relation
+  customer      EmCust   @relation(fields: [CustID], references: [CustID])
+  
+  @@map("EMCustContact")
 }
 
-// -------------------------------------------------------------------------
-// USER ↔ COMPANY (Many-to-Many)
-// -------------------------------------------------------------------------
-model UserCompany {
-  id        Int   @id @default(autoincrement())
-
-  userId    Int
-  companyId Int
-
-  user      User    @relation(fields: [userId], references: [id])
-  company   Company @relation(fields: [companyId], references: [id])
+// ที่อยู่จัดส่ง
+model EmShipto {
+  CustID        Int
+  ListNo        Int      @db.SmallInt
+  ShiptoCode    String   @db.VarChar(25)
+  TranspID      Int?
+  TranspAreaID  Int?
+  ContName      String?  @db.VarChar(255)
+  ShiptoAddr1   String?  @db.VarChar(255)
+  ShiptoAddr2   String?  @db.VarChar(255)
+  District      String?  @db.VarChar(100)
+  Amphur        String?  @db.VarChar(100)
+  Province      String?  @db.VarChar(100)
+  Postcode      String?  @db.VarChar(25)
+  Tel           String?  @db.VarChar(50)
+  Fax           String?  @db.VarChar(50)
+  ShiptoTerm    Int?
+  Condition     String?  @db.VarChar(255)
+  Remark        String?  @db.VarChar(255)
+  IsDefault     String?  @db.Char(1)
+  
+  // Relation
+  customer      EmCust   @relation(fields: [CustID], references: [CustID])
+  
+  @@id([CustID, ListNo])
+  @@map("EMShipto")
 }
 
-// -------------------------------------------------------------------------
-// ADMIN (Backoffice)
-// -------------------------------------------------------------------------
-model Admin {
-  id        Int      @id @default(autoincrement())
-  email     String   @unique
-  password  String
-  firstName String
-  lastName  String
-  role      String   @default("ADMIN")
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+// กลุ่มลูกค้า
+model EmCustGroup {
+  CustGroupID      Int      @id @default(autoincrement())
+  CustGroupCode    String   @db.VarChar(25)
+  CustGroupName    String?  @db.VarChar(255)
+  CustGroupNameEng String?  @db.VarChar(255)
+  CreditAmnt       Float?   @db.Money
+  Remark           String?  @db.VarChar(255)
+  
+  // Relation
+  customers        EmCust[]
+  
+  @@map("EMCustGroup")
+}
 
-  @@index([email])
-  @@index([role])
+// ประเภทลูกค้า
+model EmCustType {
+  CustTypeID      Int      @id @default(autoincrement())
+  CustTypeCode    String   @db.VarChar(25)
+  CustTypeName    String   @db.VarChar(255)
+  CustTypeNameEng String?  @db.VarChar(255)
+  Remark          String?  @db.VarChar(255)
+  
+  // Relation
+  customers       EmCust[]
+  
+  @@map("EMCustType")
+}
+
+// หมายเหตุลูกค้า
+model EmCustRemark {
+  CustID   Int
+  ListNo   Int      @db.SmallInt
+  Remark   String?  @db.VarChar(255)
+  
+  // Relation
+  customer EmCust   @relation(fields: [CustID], references: [CustID])
+  
+  @@id([CustID, ListNo])
+  @@map("EMCustRemark")
+}
+
+// สาขาลูกค้า
+model EmCustBrch {
+  CustID      Int
+  ListNo      Int      @db.SmallInt
+  BrchName    String   @db.VarChar(255)
+  BrchNameEng String?  @db.VarChar(255)
+  Remark      String?  @db.VarChar(255)
+  HeadOffice  String?  @db.Char(1)
+  IsDefault   String?  @db.Char(1)
+  
+  // Relation
+  customer    EmCust   @relation(fields: [CustID], references: [CustID])
+  
+  @@id([CustID, ListNo])
+  @@map("EMCustBrch")
+}
+
+// พนักงานดูแลลูกค้า
+model EmCustMultiEmp {
+  CustID    Int
+  ListNo    Int      @db.SmallInt
+  EmpID     Int?
+  IsDefault String?  @db.Char(1)
+  Remark    String?  @db.VarChar(255)
+  
+  // Relation
+  customer  EmCust   @relation(fields: [CustID], references: [CustID])
+  
+  @@id([CustID, ListNo])
+  @@map("EMCustMultiEmp")
+}
+
+// รูปภาพลูกค้า
+model EmCustPic {
+  CustID      Int
+  CustPicType String  @db.Char(1)
+  CustPic     Bytes?
+  
+  // Relation
+  customer    EmCust  @relation(fields: [CustID], references: [CustID])
+  
+  @@id([CustID, CustPicType])
+  @@map("EMCustPic")
 }

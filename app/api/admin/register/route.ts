@@ -1,9 +1,8 @@
 // app/api/admin/register/route.ts
 import { NextRequest, NextResponse } from 'next/server';
-import { PrismaClient } from '@prisma/client';
+import { adminDb } from '@/lib/firebase-admin';
+import { FieldValue } from 'firebase-admin/firestore';
 import bcrypt from 'bcrypt';
-
-const prisma = new PrismaClient();
 
 export async function POST(req: NextRequest) {
   try {
@@ -18,11 +17,13 @@ export async function POST(req: NextRequest) {
     }
 
     // ตรวจสอบว่ามี email นี้แล้วหรือไม่
-    const existingAdmin = await prisma.admin.findUnique({
-      where: { email },
-    });
+    const existingAdmin = await adminDb
+      .collection('admins')
+      .where('email', '==', email)
+      .limit(1)
+      .get();
 
-    if (existingAdmin) {
+    if (!existingAdmin.empty) {
       return NextResponse.json(
         { message: 'อีเมลนี้มีผู้ใช้งานแล้ว' },
         { status: 409 }
@@ -33,26 +34,29 @@ export async function POST(req: NextRequest) {
     const hashedPassword = await bcrypt.hash(password, 10);
 
     // สร้าง admin ใหม่
-    const newAdmin = await prisma.admin.create({
-      data: {
-        email,
-        password: hashedPassword,
-        firstName,
-        lastName,
-        role: 'ADMIN', // กำหนด role เป็น ADMIN
-        isActive: true,
-      },
-    });
+    const newAdminRef = adminDb.collection('admins').doc();
+    const newAdminData = {
+      email,
+      password: hashedPassword,
+      firstName,
+      lastName,
+      role: 'ADMIN', // กำหนด role เป็น ADMIN
+      isActive: true,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    };
+
+    await newAdminRef.set(newAdminData);
 
     return NextResponse.json(
       {
         message: 'ลงทะเบียนสำเร็จ',
         admin: {
-          id: newAdmin.id,
-          email: newAdmin.email,
-          firstName: newAdmin.firstName,
-          lastName: newAdmin.lastName,
-          role: newAdmin.role,
+          id: newAdminRef.id,
+          email,
+          firstName,
+          lastName,
+          role: 'ADMIN',
         },
       },
       { status: 201 }
@@ -63,7 +67,5 @@ export async function POST(req: NextRequest) {
       { message: 'เกิดข้อผิดพลาดในการลงทะเบียน' },
       { status: 500 }
     );
-  } finally {
-    await prisma.$disconnect();
   }
 }

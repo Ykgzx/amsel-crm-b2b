@@ -1,7 +1,6 @@
 import NextAuth, { type NextAuthOptions } from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
-import { PrismaAdapter } from '@auth/prisma-adapter';
-import { PrismaClient } from '@prisma/client';
+import { adminDb } from '@/lib/firebase-admin';
 import bcrypt from 'bcrypt';
 
 declare module "next-auth" {
@@ -16,10 +15,8 @@ declare module "next-auth" {
   }
 }
 
-const prisma = new PrismaClient();
 
 export const authOptions: NextAuthOptions = {
-  adapter: PrismaAdapter(prisma),
   providers: [
     CredentialsProvider({
       name: 'Credentials',
@@ -35,23 +32,35 @@ export const authOptions: NextAuthOptions = {
         }
 
         try {
-          const admin = await prisma.admin.findUnique({
-            where: { email: credentials.email },
-          });
+          // ค้นหา user จาก Firestore (query by email)
+          const usersSnapshot = await adminDb
+            .collection('users')
+            .where('email', '==', credentials.email)
+            .where('isBackoffice', '==', true)
+            .limit(1)
+            .get();
 
           // ❗ ไม่เจออีเมล
-          if (!admin) {
+          if (usersSnapshot.empty) {
             throw new Error('อีเมลหรือรหัสผ่านไม่ถูกต้อง');
           }
 
+          const userDoc = usersSnapshot.docs[0];
+          const user = userDoc.data();
+
           // ❗ บัญชีโดนปิดใช้งาน
-          if (!admin.isActive) {
+          if (!user.isActive) {
             throw new Error('บัญชีนี้ถูกระงับการใช้งาน');
+          }
+
+          // ❗ ไม่มี password (LINE user ที่ไม่ใช่ backoffice)
+          if (!user.password) {
+            throw new Error('บัญชีนี้ไม่สามารถเข้าสู่ระบบได้');
           }
 
           const isPasswordValid = await bcrypt.compare(
             credentials.password,
-            admin.password
+            user.password
           );
 
           // ❗ รหัสผ่านผิด
@@ -59,12 +68,17 @@ export const authOptions: NextAuthOptions = {
             throw new Error('อีเมลหรือรหัสผ่านไม่ถูกต้อง');
           }
 
+          // Get role from roles array (names)
+          const roleName = user.roles && user.roles.length > 0 
+            ? user.roles[0] 
+            : 'USER';
+
           return {
-            id: admin.id.toString(),
-            email: admin.email || '',
-            name: `${admin.firstName} ${admin.lastName}`,
+            id: userDoc.id,
+            email: user.email || '',
+            name: `${user.firstName} ${user.lastName}`,
             image: null,
-            role: admin.role,
+            role: roleName,
           };
 
         } catch (error) {

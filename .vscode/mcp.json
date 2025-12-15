@@ -1,0 +1,24 @@
+{
+	"servers": {
+		"mssql-mcp": {
+			"type": "stdio",
+			"command": "python",
+			"args": [
+				"C:/Users/supak/Documents/ex_mcp/mssql-mcp/src/server.py"
+			]
+		},
+		"firebase": {
+			"command": "npx",
+			"args": [
+				"-y",
+				"firebase-tools@latest",
+				"mcp",
+				"--dir",
+				"C:\\Users\\supak\\Downloads\\B2B-LIFF\\Amsel-B2B-LIFF",
+				"--only",
+				"auth,firestore,storage"
+			]
+		}
+	},
+	"inputs": []
+}

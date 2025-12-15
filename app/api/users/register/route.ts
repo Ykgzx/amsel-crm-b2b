@@ -1,8 +1,9 @@
-// src/app/api/users/route.ts  (หรือ /route.ts ตามโครงสร้างของคุณ)
+// app/api/users/register/route.ts
 
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
+import { adminDb } from '@/lib/firebase-admin';
 import { z } from "zod";
+import { FieldValue } from 'firebase-admin/firestore';
 
 // -------------------------------
 // Validation Schema (รองรับ E.164 เท่านั้น)
@@ -19,12 +20,6 @@ const registerSchema = z.object({
     .min(1, "กรุณาระบุนามสกุล")
     .trim()
     .transform((val) => val.trim()),
-
-  company: z
-    .string()
-    .min(1, "กรุณาระบุบริษัท/ร้านค้า")
-    .optional()
-    .transform((val) => val?.trim()),
 
   email: z
     .string()
@@ -43,6 +38,12 @@ const registerSchema = z.object({
   registerCode: z.literal("AMSEL", {
     message: "รหัสลงทะเบียนไม่ถูกต้อง",
   }),
+
+  pharmacy: z
+    .string()
+    .min(1, "กรุณาระบุชื่อร้านขายยา")
+    .trim()
+    .optional(),
 });
 
 // -------------------------------
@@ -50,18 +51,33 @@ const registerSchema = z.object({
 // -------------------------------
 export async function GET() {
   try {
-    const users = await prisma.user.findMany({
-      select: {
-        id: true,
-        lineUserId: true,
-        firstName: true,
-        lastName: true,
-        company: true,
-        phoneNumber: true,
-        email: true,
-        createdAt: true,
-      },
-      orderBy: { createdAt: "desc" },
+    const usersSnapshot = await adminDb
+      .collection('users')
+      .orderBy('createdAt', 'desc')
+      .get();
+
+    // Get all pharmacies for mapping
+    const pharmaciesSnapshot = await adminDb.collection('pharmacies').get();
+    const pharmaciesMap = new Map<string, string>();
+    pharmaciesSnapshot.docs.forEach((doc) => {
+      pharmaciesMap.set(doc.id, doc.data().name);
+    });
+
+    const users = usersSnapshot.docs.map((doc) => {
+      const data = doc.data();
+      return {
+        id: doc.id,
+        lineUserId: data.lineUserId,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        pharmacyId: data.pharmacyId || null,
+        pharmacy: data.pharmacyId ? pharmaciesMap.get(data.pharmacyId) || null : null,
+        roles: data.roles || [],
+        phoneNumber: data.phoneNumber,
+        email: data.email,
+        status: data.status,
+        createdAt: data.createdAt?.toDate?.() || data.createdAt,
+      };
     });
 
     return NextResponse.json(users, { status: 200 });
@@ -101,88 +117,82 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { firstName, lastName, company, phoneNumber, email } = parsed.data;
+    const { firstName, lastName, phoneNumber, email, pharmacy } = parsed.data;
 
     // 3. ตรวจสอบว่ามีผู้ใช้ซ้ำไหม (lineUserId, email, phoneNumber)
-    const existingUser = await prisma.user.findFirst({
-      where: {
-        OR: [{ lineUserId }, { email }, { phoneNumber }],
-      },
-      select: {
-        lineUserId: true,
-        email: true,
-        phoneNumber: true,
-      },
-    });
+    const existingByLineId = await adminDb
+      .collection('users')
+      .where('lineUserId', '==', lineUserId)
+      .limit(1)
+      .get();
 
-    if (existingUser) {
-      if (existingUser.lineUserId === lineUserId) {
-        return NextResponse.json(
-          { error: "บัญชี LINE นี้ลงทะเบียนแล้ว" },
-          { status: 409 }
-        );
-      }
-      if (existingUser.email === email) {
-        return NextResponse.json(
-          { error: "อีเมลนี้ถูกใช้งานแล้ว" },
-          { status: 409 }
-        );
-      }
-      if (existingUser.phoneNumber === phoneNumber) {
-        return NextResponse.json(
-          { error: "เบอร์โทรศัพท์นี้ถูกใช้งานแล้ว" },
-          { status: 409 }
-        );
-      }
+    if (!existingByLineId.empty) {
+      return NextResponse.json(
+        { error: "บัญชี LINE นี้ลงทะเบียนแล้ว" },
+        { status: 409 }
+      );
+    }
+
+    const existingByEmail = await adminDb
+      .collection('users')
+      .where('email', '==', email)
+      .limit(1)
+      .get();
+
+    if (!existingByEmail.empty) {
+      return NextResponse.json(
+        { error: "อีเมลนี้ถูกใช้งานแล้ว" },
+        { status: 409 }
+      );
+    }
+
+    const existingByPhone = await adminDb
+      .collection('users')
+      .where('phoneNumber', '==', phoneNumber)
+      .limit(1)
+      .get();
+
+    if (!existingByPhone.empty) {
+      return NextResponse.json(
+        { error: "เบอร์โทรศัพท์นี้ถูกใช้งานแล้ว" },
+        { status: 409 }
+      );
     }
 
     // 4. สร้างผู้ใช้ใหม่
-    const newUser = await prisma.user.create({
-      data: {
-        lineUserId,
-        firstName,
-        lastName,
-        company: company || null,
-        phoneNumber, // เก็บแบบ +66... (E.164)
-        email,
-        registerCode: "AMSEL",
-      },
-      select: {
-        id: true,
-        lineUserId: true,
-        firstName: true,
-        lastName: true,
-        company: true,
-        phoneNumber: true,
-        email: true,
-        createdAt: true,
-      },
-    });
+    const newUserRef = adminDb.collection('users').doc();
+    const newUserData = {
+      lineUserId,
+      firstName,
+      lastName,
+      phoneNumber, // เก็บแบบ +66... (E.164)
+      email,
+      pharmacy,
+      pharmacyId: null, // จะถูก assign ตอน approve
+      roles: [], // จะถูก assign ตอน approve
+      registerCode: "AMSEL",
+      status: "PENDING",
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    };
+
+    await newUserRef.set(newUserData);
 
     return NextResponse.json(
       {
         success: true,
         message: "ลงทะเบียนสำเร็จ",
-        user: newUser,
+        user: {
+          id: newUserRef.id,
+          ...newUserData,
+          pharmacy: null, // ยังไม่ถูก assign
+          createdAt: new Date(),
+        },
       },
       { status: 201 }
     );
   } catch (error: any) {
     console.error("Register Error:", error);
-
-    // Prisma unique constraint violation
-    if (error.code === "P2002") {
-      const field = error.meta?.target?.[0];
-      const messages: Record<string, string> = {
-        lineUserId: "บัญชี LINE นี้ถูกใช้งานแล้ว",
-        email: "อีเมลนี้ถูกใช้งานแล้ว",
-        phoneNumber: "เบอร์โทรศัพท์นี้ถูกใช้งานแล้ว",
-      };
-      return NextResponse.json(
-        { error: messages[field] || "ข้อมูลนี้มีอยู่ในระบบแล้ว" },
-        { status: 409 }
-      );
-    }
 
     return NextResponse.json(
       { error: "เกิดข้อผิดพลาดในการลงทะเบียน กรุณาลองใหม่อีกครั้ง" },

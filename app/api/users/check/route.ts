@@ -1,6 +1,6 @@
 // app/api/users/check/route.ts
 import { NextRequest, NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
+import { adminDb } from '@/lib/firebase-admin';
 
 export async function GET(request: NextRequest) {
   try {
@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
 
     if (!profileResponse.ok) {
       return NextResponse.json(
-        { error: "Access Token ไม่ถูกต้องหรือนหมดอายุ" },
+        { error: "Access Token ไม่ถูกต้องหรือหมดอายุ" },
         { status: 401 }
       );
     }
@@ -45,26 +45,31 @@ export async function GET(request: NextRequest) {
     const lineUserId = profile.userId; // ได้จาก LINE API
 
     // ------------------------------
-    // 3) เช็คผู้ใช้ใน Database
+    // 3) เช็คผู้ใช้ใน Firestore
     // ------------------------------
-    const user = await prisma.user.findUnique({
-      where: { lineUserId },
-      select: {
-        id: true,
-        lineUserId: true,
-        firstName: true,
-        lastName: true,
-        company: true,
-        phoneNumber: true,
-        email: true,
-        tier: true,
-        registerCode: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-    });
+    const usersSnapshot = await adminDb
+      .collection('users')
+      .where('lineUserId', '==', lineUserId)
+      .limit(1)
+      .get();
 
-    if (user) {
+    if (!usersSnapshot.empty) {
+      const userDoc = usersSnapshot.docs[0];
+      const data = userDoc.data();
+      const user = {
+        id: userDoc.id,
+        lineUserId: data.lineUserId,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        company: data.company,
+        phoneNumber: data.phoneNumber,
+        email: data.email,
+        tier: data.tier,
+        registerCode: data.registerCode,
+        createdAt: data.createdAt?.toDate?.() || data.createdAt,
+        updatedAt: data.updatedAt?.toDate?.() || data.updatedAt,
+      };
+
       return NextResponse.json({
         exists: true,
         user,
@@ -78,8 +83,7 @@ export async function GET(request: NextRequest) {
       exists: false,
       message: "ไม่พบผู้ใช้ในระบบ กรุณาสมัครสมาชิก",
       lineUserId,
-    },
-  { status: 401 });
+    }, { status: 401 });
 
   } catch (error: any) {
     console.error("API /users/check ERROR:", error);

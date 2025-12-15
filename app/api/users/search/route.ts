@@ -1,88 +1,75 @@
 // app/api/users/search/route.ts
 import { NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
+import { adminDb } from '@/lib/firebase-admin';
 
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
 
-    const query = searchParams.get('q')?.trim() || '';
+    const query = searchParams.get('q')?.trim().toLowerCase() || '';
     const statusFilter = searchParams.get('status') || '';
     const page = Number(searchParams.get('page') || 1);
     const limit = Number(searchParams.get('limit') || 10);
 
-    const skip = (page - 1) * limit;
-
-    const whereClause: any = {};
-
-    if (query) {
-      // ค้นหาจาก firstName, lastName, email, phone, registerCode, lineUserId, company
-      whereClause.OR = [
-        { firstName: { contains: query } },
-        { lastName: { contains: query } },
-        { email: { contains: query } },
-        { phoneNumber: { contains: query } },
-        { registerCode: { contains: query } },
-        { lineUserId: { contains: query } },
-        { company: { contains: query } },
-      ];
-    }
-
-    if (statusFilter && statusFilter !== 'All') {
-      whereClause.status = statusFilter.toUpperCase(); // PENDING, ACTIVE, INACTIVE
-    }
-
-    const users = await prisma.user.findMany({
-      where: whereClause,
-      select: {
-        id: true,
-        lineUserId: true,
-        firstName: true,
-        lastName: true,
-        company: true,
-        phoneNumber: true,
-        email: true,
-        tier: true,
-        registerCode: true,
-        createdAt: true,
-        updatedAt: true,
-        status: true,
-        roles: {
-          select: {
-            role: {
-              select: {
-                id: true,
-                name: true,
-              },
-            },
-          },
-        },
-      },
-      orderBy: { createdAt: 'desc' },
-      skip,
-      take: limit,
+    // ดึงข้อมูลทั้งหมดแล้ว filter ฝั่ง server (หลีกเลี่ยง composite index)
+    const snapshot = await adminDb.collection('users').get();
+    
+    let users = snapshot.docs.map((doc) => {
+      const data = doc.data();
+      return {
+        id: doc.id,
+        lineUserId: data.lineUserId || null,
+        firstName: data.firstName || '',
+        lastName: data.lastName || '',
+        fullName: `${data.firstName || ''} ${data.lastName || ''}`.trim(),
+        pharmacy: data.pharmacy || null,
+        pharmacyId: data.pharmacyId || null,
+        phoneNumber: data.phoneNumber || null,
+        email: data.email || null,
+        tier: data.tier || null,
+        registerCode: data.registerCode || null,
+        createdAt: data.createdAt?.toDate?.() || data.createdAt || null,
+        updatedAt: data.updatedAt?.toDate?.() || data.updatedAt || null,
+        status: data.status || 'PENDING',
+        roles: data.roles || [],
+      };
     });
 
-    const total = await prisma.user.count({ where: whereClause });
+    // Filter by status (ฝั่ง server)
+    if (statusFilter && statusFilter !== 'All') {
+      users = users.filter((user) => user.status === statusFilter.toUpperCase());
+    }
 
-    // รวม firstName + lastName เป็น fullName
-    const formatted = users.map((user) => ({
-      id: user.id,
-      lineUserId: user.lineUserId,
-      fullName: `${user.firstName} ${user.lastName}`.trim(),
-      company: user.company,
-      phoneNumber: user.phoneNumber,
-      email: user.email,
-      tier: user.tier,
-      registerCode: user.registerCode,
-      createdAt: user.createdAt,
-      updatedAt: user.updatedAt,
-      status: user.status,
-      roles: user.roles.map((userRole) => userRole.role),
-    }));
+    // Sort by createdAt desc
+    users.sort((a, b) => {
+      const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return dateB - dateA;
+    });
+
+    // Filter by search query
+    if (query) {
+      users = users.filter((user) => {
+        const searchFields = [
+          user.firstName,
+          user.lastName,
+          user.email,
+          user.phoneNumber,
+          user.registerCode,
+          user.lineUserId,
+          user.pharmacy,
+        ].filter(Boolean).map(f => f?.toLowerCase());
+        
+        return searchFields.some(field => field?.includes(query));
+      });
+    }
+
+    const total = users.length;
+    const skip = (page - 1) * limit;
+    const paginatedUsers = users.slice(skip, skip + limit);
 
     return NextResponse.json({
-      data: formatted,
+      data: paginatedUsers,
       pagination: {
         total,
         page,

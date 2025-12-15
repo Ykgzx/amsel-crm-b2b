@@ -1,49 +1,31 @@
 // app/api/users/route.ts
 import { NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
+import { adminDb } from '@/lib/firebase-admin';
 
 export async function GET() {
   try {
-    const users = await prisma.user.findMany({
-      include: {
-        roles: {
-          include: {
-            role: true,
-          },
-        },
-        companies: {
-          include: {
-            company: true,
-          },
-        },
-      },
-      orderBy: { createdAt: 'desc' },
+    const usersSnapshot = await adminDb.collection('users').orderBy('createdAt', 'desc').get();
+
+    const users = usersSnapshot.docs.map((doc) => {
+      const data = doc.data();
+      return {
+        id: doc.id,
+        lineUserId: data.lineUserId || null,
+        fullName: `${data.firstName || ''} ${data.lastName || ''}`.trim(),
+        company: data.company || null,
+        phoneNumber: data.phoneNumber || null,
+        email: data.email || null,
+        tier: data.tier || null,
+        registerCode: data.registerCode || null,
+        createdAt: data.createdAt?.toDate?.() || data.createdAt || null,
+        updatedAt: data.updatedAt?.toDate?.() || data.updatedAt || null,
+        status: data.status || 'PENDING',
+        roles: data.roles || [],
+        companies: data.companies || [],
+      };
     });
 
-    // แปลงโครงสร้างให้ frontend ใช้งานง่าย และรวม firstName + lastName เป็น fullName
-    const formatted = users.map((user) => ({
-      id: user.id,
-      lineUserId: user.lineUserId,
-      fullName: `${user.firstName} ${user.lastName}`.trim(),
-      company: user.company,
-      phoneNumber: user.phoneNumber,
-      email: user.email,
-      tier: user.tier,
-      registerCode: user.registerCode,
-      createdAt: user.createdAt,
-      updatedAt: user.updatedAt,
-      status: user.status,
-      roles: user.roles.map((userRole) => ({
-        id: userRole.role.id,
-        name: userRole.role.name,
-      })),
-      companies: user.companies.map((userCompany) => ({
-        id: userCompany.company.id,
-        companyName: userCompany.company.companyName,
-      })),
-    }));
-
-    return NextResponse.json(formatted);
+    return NextResponse.json(users);
   } catch (error: any) {
     console.error('API /users ERROR:', error);
     return NextResponse.json(
